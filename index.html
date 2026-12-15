@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sorry, My Love — Open Tiger Lily</title>
+<meta name="claude:search" content="A cinematic 3D open tiger lily formed from 666,666 animated text placements, carrying a multilingual apology: Sorry, my love. Drag to orbit, pinch or scroll to zoom in, replay or scrub the bloom.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#fff4dd;--dim:#b3a58a;--rose:#ff5d83;--leaf:#8be04a}
+html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 44%,#241006 0%,#08050b 48%,#000 100%);color:var(--ink);overflow:hidden;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<style>
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 14px) 16px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+#hud .big{font-size:clamp(26px,7vw,40px);font-weight:600;letter-spacing:-.02em;line-height:1}
+#hud .big small{font-size:.42em;color:var(--dim);font-weight:400;margin-left:6px}
+#hud .sub{margin-top:6px;font-size:13px;color:var(--dim)}
+#hud .sub b{color:var(--ink);font-weight:600}
+#chips{display:flex;gap:10px;font-size:11px;color:var(--dim);text-transform:lowercase;letter-spacing:.04em}
+#chips span{display:flex;align-items:center;gap:5px;opacity:.45;transition:opacity .4s}
+#chips span.on{opacity:1;color:var(--ink)}
+#chips i{width:7px;height:7px;border-radius:50%;display:inline-block}
+</style>
+<script>
+/* Wallpaper mode: open the page with ?wallpaper (or #wallpaper) to hide all UI and disable input */
+if(/[?&#]wallpaper/i.test(location.search+location.hash)){
+  document.documentElement.classList.add('wp');
+  var st=document.createElement('style');
+  st.textContent='.wp #hud,.wp #dock,.wp #hint,.wp #load{display:none!important}.wp,.wp body,.wp canvas{cursor:none!important;pointer-events:none!important;user-select:none}';
+  document.head.appendChild(st);
+}
+</script>
+<div id="hud">
+  <div>
+    <div class="big"><span id="cnt">0</span><small>/ <span id="tot">666,666</span></small></div>
+    <div class="sub"><b id="nl">117</b> language dedication · tiger lily petals</div>
+  </div>
+  <div id="chips">
+    <span data-s="stem"><i style="background:var(--leaf)"></i>stem</span>
+    <span data-s="bud"><i style="background:#e08a00"></i>bud</span>
+    <span data-s="bloom"><i style="background:var(--rose)"></i>bloom</span>
+    <span data-s="quote"><i style="background:#fff"></i>words</span>
+  </div>
+</div>
+
+<style>
+#dock{position:fixed;left:0;right:0;bottom:0;padding:0 16px calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none}
+#ctl{display:flex;align-items:center;gap:12px;pointer-events:auto;background:rgba(22,16,6,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:8px 10px 8px 8px}
+#ctl button{font:inherit;font-size:13px;color:var(--ink);background:rgba(255,194,51,.2);border:1px solid rgba(255,194,51,.5);border-radius:999px;padding:7px 14px;cursor:pointer}
+#ctl button:active{transform:scale(.97)}
+#ctl label{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:8px}
+#ctl input{width:min(34vw,150px);accent-color:var(--rose)}
+#hint{font-size:11px;color:var(--dim);text-shadow:0 1px 8px #000;transition:opacity 1s}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#000;color:var(--dim);font-family:ui-monospace,monospace;font-size:13px;transition:opacity .8s}
+#err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--dim);background:#000}
+</style>
+<div id="dock">
+  <div id="ctl">
+    <button id="replay" type="button">Replay</button>
+    <button id="scat" type="button">Scatter</button>
+    <label>Open <input id="bl" type="range" min="0" max="1" step="0.001" value="0" aria-label="Open the flower"></label>
+  </div>
+  <div id="hint">drag to orbit · pinch to zoom · watch the tiger lily bloom</div>
+</div>
+<div id="load">opening one tiger lily with 666,666 words and the dedication “Sorry, my love”…</div>
+<div id="err">This page needs WebGL2, which this browser or device did not provide.</div>
+
+<script>
+(async()=>{
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+
+/* ---------- multilingual apology flower ---------- */
+const LANGS=[['English','Sorry, my love']];                                   // index 0 is unused; 1..94 are the printable ASCII characters, one each
+for(let c=33;c<127;c++)LANGS.push(['ascii',String.fromCharCode(c)]);
+const NL=LANGS.length;
+$('nl').textContent='117';
+
+/* ---------- glyph atlas ---------- */
+try{await Promise.race([document.fonts.load('600 48px "Cormorant Garamond"'),new Promise(r=>setTimeout(r,2500))])}catch(e){}
+const COLS=3,CW=640,CH=80,AW=2048,AH=4096;
+const ac=document.createElement('canvas');ac.width=AW;ac.height=AH;
+const ax=ac.getContext('2d');
+ax.textBaseline='middle';ax.fillStyle='#fff';
+const FAM='"Cormorant Garamond","Noto Serif","Noto Sans","Segoe UI",serif';
+const MONO='ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace';
+const aspect=[];
+LANGS.forEach(([n,t],i)=>{
+  const cx=(i%COLS)*CW, cy=Math.floor(i/COLS)*CH;
+  const fam=i===0?FAM:MONO;
+  let fs=i===0?58:60; ax.font=`600 ${fs}px ${fam}`;
+  let w=ax.measureText(t).width;
+  if(w>CW-20){fs=Math.floor(fs*(CW-20)/w);ax.font=`600 ${fs}px ${fam}`;w=ax.measureText(t).width}
+  ax.save();ax.beginPath();ax.rect(cx,cy,CW,CH);ax.clip();
+  ax.fillText(t,cx+8,cy+CH*0.54);ax.restore();
+  aspect.push((w+16)/CH);
+});
+
+/* ---------- geometry: every word is an instance on the rose surface ---------- */
+let seedState=11;
+const rnd=()=>{seedState|=0;seedState=seedState+0x6D2B79F5|0;let t=Math.imul(seedState^seedState>>>15,1|seedState);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let s2=99;
+const rnd2=()=>{s2|=0;s2=s2+0x6D2B79F5|0;let t=Math.imul(s2^s2>>>15,1|s2);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const PI=Math.PI;
+const TILT=0.72,FAZ=-.5;                                   // the head tips up and faces this way
+const NRM=[Math.sin(TILT)*Math.sin(FAZ),Math.cos(TILT),Math.sin(TILT)*Math.cos(FAZ)];   // the direction the seed head looks
+const HERO_AT=[NRM[0]*.5,NRM[1]*.5+.06,NRM[2]*.5];       // the name floats just in front of the seed head
+const FINAL={R:2.6,az:Math.atan2(NRM[0],NRM[2]),pol:Math.acos(NRM[1]),tx:HERO_AT[0],ty:HERO_AT[1],tz:HERO_AT[2]};
+const HERO_H=0.44;
+const stemC=t=>{const s=1-t;return[0.5*s*Math.sin(PI*s),-4.2*s,0]};
+const DR=.66;                                                // radius of the seed disc
+const hwPetal=(u,W)=>W*Math.pow(Math.max(Math.sin(PI*Math.pow(u,0.6)),0),0.55);   // broad at the base, pointed at the tip          // long pointed ray petal
+const hwLeaf=(u,W)=>W*Math.pow(Math.max(Math.sin(PI*Math.pow(u,0.85)),0),0.8)*(1+0.05*Math.sin(u*70));
+const rsStem=u=>0.075+0.03*(1-u)+0.06*smooth((u-0.9)/0.1);
+const RINGS=[ // classic layered rose
+ [24,1.30,0.150,0.60,0.010,0.22,1.40,0.10,0.40,0.000],
+ [24,1.18,0.145,0.58,0.020,0.22,1.34,0.12,0.38,0.107],
+ [22,1.05,0.138,0.57,0.035,0.22,1.27,0.14,0.33,0.213],
+ [20,0.92,0.130,0.56,0.050,0.22,1.18,0.16,0.28,0.320],
+ [18,0.80,0.120,0.55,0.065,0.22,1.08,0.18,0.22,0.427],
+ [15,0.66,0.108,0.54,0.080,0.22,0.96,0.20,0.15,0.533],
+ [12,0.52,0.095,0.53,0.095,0.22,0.85,0.22,0.10,0.640]];
+// Each flower has its own petal count, length, cup shape, curl and bloom timing.
+const FLOWER_RINGS=[
+ // Tiger lily: six broad, fully open, recurved petals with a staggered inner whorl.
+ [[6,1.92,.285,.58,.02,.12,2.05,.02,.10,0],[6,1.72,.255,.56,.04,.10,1.92,.04,.12,.48]]
+];
+function specs(){
+  const out=[];
+  // One dramatic tiger lily: a single open flower, tall curved stem and long lance-shaped leaves.
+  const head={x:0,y:1.42,z:0,scale:1.18,rot:.18};
+  const base=[head.x,head.y,head.z],sc=head.scale;
+  FLOWER_RINGS[0].forEach((l,li)=>{
+    const off=head.rot+li*1.7;
+    for(let i=0;i<l[0];i++){
+      const j=1+(rnd()-.5)*.12,jw=1+(rnd()-.5)*.10;
+      const W=l[2]*jw*sc,L=l[1]*j*sc;
+      out.push({kind:0,ang:off+i*2*PI/l[0]+(rnd()-.5)*.035,L,W,tc:.12+(rnd()-.5)*.025,to:2.05+(rnd()-.5)*.12,cc:l[7]+(rnd()-.5)*.035,co:l[8]+(rnd()-.5)*.08,r0:l[3]*sc,delay:l[9],base,arc:L,fit:.94,hw:u=>hwPetal(u,W)});
+    }
+  });
+  // Small golden throat / stamens at the center.
+  [[18,.34,.075,1.8,0],[12,.25,.055,2.1,.35]].forEach(([n,L0,W0,to,ph])=>{
+    const L=L0*sc,W=W0*sc;
+    for(let i=0;i<n;i++)out.push({kind:3,ang:i*2*PI/n+ph,L,W,tc:.18,to:to+(rnd()-.5)*.15,cc:-.15,co:.18,r0:.24*sc,delay:.04,base,arc:L,fit:.9,hw:u=>hwLeaf(u,W)});
+  });
+  // Tiger-lily leaves: long, pointed, alternating up the stem.
+  [[.22,.75],[.38,3.9],[.55,2.55],[.68,5.45],[.78,1.65]].forEach(([t,a],li)=>{
+    const c=[head.x+.5*(1-t)*Math.sin(PI*(1-t)),head.y-4.2*(1-t),head.z];
+    const W=(.20+rnd()*.035)*sc,L=(1.35+rnd()*.22)*sc;
+    out.push({kind:2,ang:a,L,W,tc:.95,to:.95,cc:.6,co:.6,r0:.12,delay:-9,base:c,arc:L,fit:.92,hw:u=>hwLeaf(u,W)});
+  });
+  out.push({kind:1,ang:0,L:5.62,W:0,tc:0,to:0,cc:0,co:0,r0:0,delay:0,base,arc:5.62,fit:.985,hw:u=>PI*rsStem(u)});
+  return out;
+}
+const TARGET=666666;
+const SC=[1,1,.7,.7,.7,.5,.5,.5]; // row heights: big words with small ones between to keep edges smooth
+function generate(H,emit){
+  seedState=11;
+  let n=0;
+  const SP=specs();
+  for(const sp of SP){
+    let sArc=0;
+    while(sArc<sp.arc){
+      const h=H*SC[(rnd()*SC.length)|0]*(sp.hs||1),pitch=h*0.62;
+      const u=(sArc+pitch/2)/sp.arc;sArc+=pitch;
+      if(u<0.03||u>0.96)continue;
+      const hw=sp.hw(u),total=2*hw*sp.fit;
+      if(total<h*2.6)continue;
+      let rem=total;const picks=[];
+      for(let g=0;g<900;g++){
+        const cand=[];
+        for(let k=0;k<6;k++){const i=1+((rnd()*(NL-1))|0);if(h*aspect[i]*1.04<=rem)cand.push(i)}
+        if(!cand.length)break;
+        const i=cand[(rnd()*cand.length)|0];picks.push(i);rem-=h*aspect[i]*1.04;
+      }
+      const rowOff=sp.kind===4?rnd()*2:0;      // rings of the seed disc start at a random angle, so no radial seam shows
+      let x0=-total/2+rem/2;
+      for(const i of picks){
+        const w=h*aspect[i],xc=x0+w/2;x0+=w*1.04;n++;
+        if(emit){let vv=clamp(xc/hw,-1,1);if(sp.kind===4)vv=((vv+1+rowOff)%2)-1;emit(sp,u,vv,i,w,h)}
+      }
+    }
+  }
+  return n;
+}
+let H=0.03;
+for(let it=0;it<18;it++){const n=generate(H,null);if(Math.abs(n-TARGET)/TARGET<0.001)break;H*=Math.sqrt(n/TARGET)}
+const N=generate(H,null);
+const A=new Float32Array((N+1)*4),B=new Float32Array((N+1)*4),C=new Float32Array((N+1)*4),D=new Float32Array((N+1)*4),BASE=new Float32Array((N+1)*3),S=new Float32Array((N+1)*4);
+let k=0;const srcIdx=[];
+generate(H,(sp,u,v,wi,w,h)=>{
+  if(sp.kind===0)srcIdx.push(k);
+  A.set([sp.kind,sp.ang,u,v],k*4);
+  B.set([sp.L,sp.W,sp.tc,sp.to],k*4);
+  C.set([sp.cc,sp.co,wi,sp.r0],k*4);
+  D.set([sp.delay,h,w,rnd2()],k*4);
+  BASE.set(sp.base,k*3);
+  const side=rnd2()<.5?-1:1;
+  S.set([side*(8+rnd2()*12),(rnd2()-.5)*12-1,(rnd2()-.5)*8,rnd2()*(sp.kind===1?.3:.5)],k*4);
+  k++;
+});
+const NT=N+1; // + the hero line
+{
+  const fr=camFrame(FINAL.R,FINAL.az,FINAL.pol,FINAL.tx,FINAL.ty,FINAL.tz);
+  A.set([5,...fr.y],N*4);B.set([...fr.x,0],N*4);C.set([0,0,0,0],N*4);   // word 0 = the name, facing the final camera
+  D.set([0,HERO_H,HERO_H*aspect[0],.5],N*4);BASE.set([FINAL.tx,FINAL.ty,FINAL.tz],N*3);S.set([0,0,0,0],N*4);
+}
+const HC=16,HR=3,HT=HC*HR;   // hero tiles
+const HA=new Float32Array(HT*4),HB=new Float32Array(HT*4),HCc=new Float32Array(HT*4),HD=new Float32Array(HT*4),HBASE=new Float32Array(HT*3),HS=new Float32Array(HT*4);
+for(let r=0;r<HR;r++)for(let c=0;c<HC;c++){
+  const i=r*HC+c;
+  HA.set(A.subarray(N*4,N*4+4),i*4);HB.set(B.subarray(N*4,N*4+4),i*4);HCc.set(C.subarray(N*4,N*4+4),i*4);
+  HD.set([0,HERO_H,HERO_H*aspect[0],rnd2()],i*4);HBASE.set(BASE.subarray(N*3,N*3+3),i*3);
+  HS.set([c/HC,r/HR,1/HC,1/HR],i*4);
+}
+const M=5200;
+const PA=new Float32Array(M*4),PB=new Float32Array(M*4),PC=new Float32Array(M*4),PD=new Float32Array(M*4),PBASE=new Float32Array(M*3),PS=new Float32Array(M*4),PE=new Float32Array(M*4);
+for(let j=0;j<M;j++){
+  const q=srcIdx[(rnd2()*srcIdx.length)|0],wi=1+((rnd2()*(NL-1))|0),h=H*0.95;
+  PA.set(A.subarray(q*4,q*4+4),j*4);PB.set(B.subarray(q*4,q*4+4),j*4);
+  PC.set([C[q*4],C[q*4+1],wi,C[q*4+3]],j*4);
+  PD.set([D[q*4],h,h*aspect[wi],rnd2()],j*4);
+  PBASE.set(BASE.subarray(q*3,q*3+3),j*3);
+  PS.set([0,0,0,0],j*4);
+  PE.set([1,2.2+rnd2()*2.6,rnd2(),rnd2()],j*4);
+}
+$('tot').textContent=N.toLocaleString('en-US');
+
+/* ---------- WebGL2 ---------- */
+const cv=$('gl');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+if(!gl){$('load').style.display='none';$('err').style.display='grid';return}
+const VS=`#version 300 es
+precision highp float;
+in vec2 aQ;in vec4 aA;in vec4 aB;in vec4 aC;in vec4 aD;in vec3 aBase;in vec4 aS;in vec4 aE;
+uniform mat4 uVP;uniform vec3 uCam;uniform float uBloom;uniform float uAssemble;uniform float uScatter;uniform float uTime;uniform float uOrb;uniform float uHero;uniform float uFade;uniform float uHeroS;
+out vec2 vUv;out vec3 vCol;out float vA;out float vF;
+const float PI=3.14159265;
+const float TILT=${TILT.toFixed(4)};const float FAZ=${FAZ.toFixed(4)};
+float rsStem(float u){return 0.075+0.03*(1.0-u)+0.06*smoothstep(0.9,1.0,u);}
+vec3 stemC(float t){float s=1.0-t;return vec3(0.5*s*sin(PI*s),-4.2*s,0.0);}
+float hwPetal(float u,float W){return W*pow(max(sin(PI*pow(max(u,0.0),0.6)),0.0),0.55);}
+float hwLeaf(float u,float W){return W*pow(max(sin(PI*pow(max(u,0.0),0.85)),0.0),0.8)*(1.0+0.05*sin(u*70.0));}
+float phiF(float s,float a,float c,float tb){return a+c*s+tb*smoothstep(0.62,1.0,s);}
+vec3 tilt(vec3 p){vec3 d=vec3(sin(FAZ),0.0,cos(FAZ));vec3 k=normalize(cross(vec3(0.0,1.0,0.0),d));float c=cos(TILT),s=sin(TILT);return p*c+cross(k,p)*s+k*dot(k,p)*(1.0-c);}
+vec3 surf(float kind,float ang,float u,float v,float e){
+  if(kind>3.5&&kind<4.5){   // the seed disc: a gently domed plate, rings of glyphs
+    float ec=clamp(e,0.0,1.0);
+    float ue=u*(mod(ang,2.0)>0.5?${(.16/DR).toFixed(4)}:1.0);float lift=ang>1.5?0.024:0.0;   // the core layers only cover the middle
+    float rho=ue*${DR.toFixed(3)}*(0.55+0.45*ec);float th=v*PI;
+    float y=0.05+0.11*(1.0-ue*ue)-0.30*(1.0-ec)+lift;
+    return tilt(vec3(cos(th)*rho,y,sin(th)*rho));
+  }
+  if(kind>0.5&&kind<1.5){
+    vec3 c=stemC(u)+aBase;float rs=rsStem(u);float th=v*PI;
+    return c+vec3(cos(th)*rs,0.0,sin(th)*rs);
+  }
+  bool leafy=kind>1.5;
+  float L=aB.x,W=aB.y;
+  float a=mix(aB.z,aB.w,e);
+  float c=mix(aC.x,aC.y,e);
+  // tip bend: petal tips fold back as the flower opens
+  float tb=leafy?0.45:(0.18+0.72*(0.5+0.5*sin(ang*6.0)))*mix(0.05,1.0,clamp(e,0.0,1.2));
+  float sI=0.0,cI=0.0;float ds=u/6.0;
+  for(int k=0;k<6;k++){float s=(float(k)+0.5)*ds;float ph=phiF(s,a,c,tb);sI+=sin(ph)*ds;cI+=cos(ph)*ds;}
+  float r0e=aC.w*((kind<0.5)?(0.6+0.4*clamp(e,0.0,1.0)):1.0);
+  float r=max(r0e+L*sI,0.03);
+  float y=L*cI;
+  float hw=leafy?hwLeaf(u,W):hwPetal(u,W);
+  float x=v*hw;
+  float Rw=max(r,0.18);
+  float dl=clamp(x/Rw,-2.6,2.6);
+  float wm=leafy?0.12:mix(1.0,0.2,clamp(e,0.0,1.0));
+  float tang=mix(x,Rw*sin(dl),wm);
+  float rad=r+wm*Rw*(cos(dl)-1.0);
+  float phi=phiF(u,a,c,tb);
+  vec2 nrm=vec2(cos(phi),-sin(phi));      // outward normal in the (radial, up) plane
+  float rf=(0.25+0.75*e)*pow(u,2.0)*(leafy?0.4:1.0);
+  float nd=0.0;
+  if(!leafy){
+    nd+=(0.04+0.28*e)*W*pow(abs(v),2.5)*u;                                        // rolled rim
+    nd+=0.07*W*(0.3+0.7*e)*pow(1.0-abs(v),2.0)*sin(PI*min(u*1.3,1.0));           // central ridge
+    float sg=sign(sin(ang*5.0)+1e-3);
+    nd+=0.5*W*(0.15+0.85*e)*pow(max(v*sg,0.0),3.0)*smoothstep(0.35,1.0,u)*(0.5+0.5*sin(ang*3.0)); // folded-back corner
+    nd+=0.02*rf*sin(v*4.0+ang*7.0)+0.01*rf*sin(v*9.0+ang*3.0);                   // ruffles
+    nd+=0.025*smoothstep(0.35,1.0,e)*sin(uTime*2.4+ang*3.0+u*5.0)*e*u+0.018*sin(uTime*5.7+ang*11.0+u*17.0)*e*u;\n    nd+=0.012*sin(uTime*4.1+ang*7.0+u*11.0)*u*e+0.009*sin(uTime*8.3+ang*13.0)*u*e;                                    // flutter
+  }else{
+    nd+=0.02*rf*sin(v*6.0+ang*5.0);
+  }
+  rad+=nrm.x*nd;y+=nrm.y*nd;
+  if(kind>1.5&&kind<2.5)y+=0.28*abs(x)*(1.0-0.5*u); // leaf midrib fold
+  float ang2=ang+(leafy?0.0:0.18*sin(ang*9.0)*u*(0.3+0.7*e)); // slight twist
+  vec3 er=vec3(cos(ang2),0.0,sin(ang2));vec3 et=vec3(-sin(ang2),0.0,cos(ang2));
+  vec3 Q=aBase+er*rad+et*tang+vec3(0.0,y,0.0);
+  return (kind>1.5&&kind<2.5)?Q:tilt(Q);
+}
+void main(){
+  float kind=aA.x,ang=aA.y,u=aA.z,v=aA.w;
+  float seed=aD.w;
+  bool isP=aE.x>0.5;float age=0.0;
+  float tt=clamp((uBloom-aD.x)/(kind<0.5?0.34:0.45),0.0,1.0);/* each petal layer takes a third of the bloom, one after another */float q=tt-1.0;
+  float e=(kind>1.5&&kind<2.5)?1.0:1.0+2.8*q*q*q+1.8*q*q;   // springy overshoot
+  if(kind<0.5||kind>2.5)e*=1.0+0.02*smoothstep(0.6,1.0,tt)*sin(uTime*1.7+aD.x*5.0+ang);
+  vec3 P=surf(kind,ang,u,v,e);
+  float uc=clamp(u,0.04,0.96);
+  vec3 Pu=surf(kind,ang,uc+0.02,v,e)-surf(kind,ang,uc-0.02,v,e);
+  vec3 Pv=surf(kind,ang,u,v+0.04,e)-P;
+  float lv=length(Pv);vec3 tv=lv>1e-5?Pv/lv:vec3(1.0,0.0,0.0);
+  vec3 up=Pu-dot(Pu,tv)*tv;float lu=length(up);up=lu>1e-6?up/lu:vec3(0.0,1.0,0.0);
+  if(kind>4.5){P=aBase;tv=normalize(aB.xyz);up=normalize(aA.yzw);}   // the hero line: fixed position and orientation
+  float p=clamp((uAssemble-aS.w)/0.5,0.0,1.0);
+  float qa=p-1.0;
+  float ea=1.0+2.2*qa*qa*qa+1.2*qa*qa;                      // words arrive with a little bounce
+  if(kind>4.5)ea=1.0;
+  vec3 C=mix(aS.xyz,P,ea);
+  // wind: the whole plant sways, more toward the top
+  float hh=clamp((P.y+4.2)/4.2,0.0,1.3);
+  C+=vec3(sin(uTime*0.58+0.5)*0.16+sin(uTime*1.7)*0.055+sin(uTime*0.29)*0.075+sin(uTime*3.1+seed*8.0)*0.018,0.0,cos(uTime*0.49)*0.14+sin(uTime*1.35)*0.04+cos(uTime*2.8+seed*5.0)*0.018)*hh*hh*ea*(kind>4.5?0.0:1.0);
+  vec3 R=mix(vec3(1.0,0.0,0.0),tv,clamp(ea,0.0,1.0));R=length(R)>1e-4?normalize(R):tv;
+  vec3 U=mix(vec3(0.0,1.0,0.0),up,clamp(ea,0.0,1.0));U=length(U)>1e-4?normalize(U):up;
+  float rot=(fract(seed*17.37)-0.5)*0.32;
+  float sc=0.85+0.35*fract(seed*91.7);
+  if(kind>4.5){rot=0.0;sc=1.0;}
+  vec3 R2=R*cos(rot)+U*sin(rot);vec3 U2=U*cos(rot)-R*sin(rot);
+  float wS=aD.z,hS=aD.y;vec2 uvq=aQ+0.5;
+  if(kind>4.5){ // the hero line is a grid of tiles that can shatter and fly apart
+    wS=aD.z*aS.z;hS=aD.y*aS.w;
+    uvq=vec2(aS.x+(aQ.x+0.5)*aS.z,aS.y+(aQ.y+0.5)*aS.w);
+    C=P+R2*((aS.x+aS.z*0.5-0.5)*aD.z)+U2*((aS.y+aS.w*0.5-0.5)*aD.y);
+    float hs=uHeroS;vec3 Nh=cross(R2,U2);
+    C+=(R2*sin(seed*70.0)+U2*(cos(seed*50.0)*0.7+0.4)+Nh*(fract(seed*13.7)-0.3))*hs*(0.4+1.6*fract(seed*5.3));
+    C.y-=hs*hs*0.5*fract(seed*9.1);
+    float spn=hs*(seed-0.5)*9.0;
+    vec3 Rt=R2*cos(spn)+U2*sin(spn);U2=U2*cos(spn)-R2*sin(spn);R2=Rt;
+  }
+  if(isP){ // emitted word: leaves the petal, drifts up and away, fades out
+    age=fract(uTime/aE.y+aE.z);
+    vec3 N0=normalize(cross(R,U));
+    vec3 ax=normalize(vec3(P.x-aBase.x,0.3,P.z-aBase.z)+vec3(1e-4));
+    vec3 No=dot(N0,ax)<0.0?-N0:N0;
+    C+=No*age*(0.45+0.8*aE.w)
+      +vec3(0.0,1.0,0.0)*age*age*(0.3+0.6*aE.w)
+      +vec3(sin(uTime*1.7+seed*40.0+age*5.0),0.0,cos(uTime*1.3+seed*33.0+age*4.0))*0.09*age;
+    float spn=age*(seed-0.5)*5.0;
+    vec3 Rt=R2*cos(spn)+U2*sin(spn);U2=U2*cos(spn)-R2*sin(spn);R2=Rt;
+    sc*=0.8+0.3*(1.0-age);
+  }
+  vec3 dir=C-vec3(0.0,1.0,0.0);dir=dir/(length(dir)+1e-3)+aS.xyz*0.05;
+  float s1=uScatter,s2=uScatter*uScatter;
+  C+=dir*s1*(0.3+1.7*fract(seed*7.3))
+    +vec3(sin(seed*40.0+uTime*0.8),0.3,cos(seed*40.0+uTime*0.7))*s2*0.7
+    +vec3(0.0,-1.0,0.0)*s2*(0.4+seed)*0.6
+    +s1*0.08*vec3(sin(uTime*1.3+seed*30.0),cos(uTime*1.1+seed*20.0),sin(uTime*0.9+seed*50.0));
+  float sw=s1*(seed-0.5)*2.5;float cs=cos(sw),sn=sin(sw);
+  C.xz=mat2(cs,sn,-sn,cs)*C.xz;
+  float streak=1.0+(1.0-clamp(ea,0.0,1.0))*5.0;
+  vec3 Wp=C+R2*aQ.x*wS*sc*streak+U2*aQ.y*hS*sc;
+  vec3 toCam=uCam-C;
+  vec3 Nn=normalize(cross(R2,U2));
+  float facing=dot(Nn,normalize(toCam));
+  float ux=uvq.x;if(facing<0.0)ux=1.0-ux;
+  float idx=aC.z;float col=mod(idx,3.0);float row=floor(idx/3.0);
+  float frac=aD.z/aD.y/8.0;
+  vUv=vec2((col*640.0+ux*frac*640.0)/2048.0,1.0-((row+1.0)*80.0-uvq.y*80.0)/4096.0);
+  // ---- colour & light ----
+  vec3 c3;
+  if(kind<0.5){
+    float ph=fract(ang*0.318);
+    vec3 cb=vec3(0.72,0.075,0.012),cm=vec3(1.0,0.30,0.018),ct=vec3(1.0,0.72,0.12);
+    c3=mix(ct,cm,smoothstep(0.0,0.30,u));c3=mix(c3,cb,smoothstep(0.76,1.0,u));
+    float freckles=sin(u*78.0+ang*17.0)*sin(v*31.0+ang*9.0);
+    float spots=smoothstep(0.48,0.82,freckles)*smoothstep(0.18,0.42,u)*(1.0-smoothstep(0.82,0.98,u));
+    c3=mix(c3,vec3(0.20,0.012,0.008),spots*0.92);
+    c3*=0.91+0.09*sin(v*22.0+ang*3.0);                     // subtle petal veins
+    c3*=mix(0.92,1.08,ph);
+  }else if(kind<1.5){c3=vec3(0.40,0.74,0.16);}
+  else if(kind<2.5){c3=mix(vec3(0.12,0.50,0.10),vec3(0.50,0.86,0.25),smoothstep(0.2,1.0,u));}
+  else if(kind>3.5&&kind<4.5){                              // seeds in two crossing spirals, a bright ring of tiny florets at the rim
+    float th=v*PI;float ue=u*(mod(ang,2.0)>0.5?${(.16/DR).toFixed(4)}:1.0);
+    float dots=smoothstep(-0.2,0.8,sin(34.0*th-90.0*ue*ue)*sin(21.0*th+55.0*ue*ue));
+    c3=mix(vec3(0.20,0.08,0.02),vec3(1.0,0.46,0.08),dots);
+    float ring=smoothstep(0.62,0.9,ue);
+    c3=mix(c3,vec3(1.0,0.58,0.08)*(0.55+0.45*dots),ring*0.85);
+    c3*=mix(0.7,1.25,smoothstep(0.0,0.3,ue));
+  }
+  else if(kind>4.5){c3=vec3(1.0,0.93,0.72);}
+  else{c3=mix(vec3(0.10,0.42,0.10),vec3(0.36,0.66,0.18),u);}
+  c3*=0.85+0.3*fract(seed*3.7);
+  vec3 Nf=facing>=0.0?Nn:-Nn;
+  vec3 Ld=normalize(vec3(0.45,0.8,0.4));
+  float diff=max(dot(Nf,Ld),0.0);
+  float trans=max(dot(-Nf,Ld),0.0);
+  float rim=pow(1.0-abs(facing),3.0);
+  vec3 Vv=normalize(toCam);
+  float spec=pow(max(dot(reflect(-Ld,Nf),Vv),0.0),14.0);
+  float lit=0.28+0.9*diff+0.2*abs(facing);
+  vec3 tr=vec3(1.0,0.42,0.12)*trans*(kind<0.5?0.9:0.35);
+  vec3 col3=c3*lit+tr*0.6+c3*rim*0.4+vec3(1.0,0.9,0.65)*spec*(kind<0.5?0.22:0.1);
+  if(kind>4.5)col3=vec3(1.0,0.58,0.72)*1.9;
+  if(kind>0.5&&kind<1.5||kind>2.5&&kind<3.5)col3+=vec3(1.0,0.55,0.08)*uOrb*smoothstep(-2.4,0.5,P.y)*1.2; // the glow at the end of the tunnel lights the stem
+  if(isP)col3=mix(col3,vec3(1.0,0.85,0.5),0.45);
+  vCol=col3;
+  if(kind<0.5||kind==3.0)vCol*=mix(0.5,1.0,smoothstep(0.0,0.8,tt)); /* closed bud: many petals overlap additively, keep it from blowing out */
+  vCol=min(vCol,vec3(1.35));
+  float edge=(kind>1.5||kind<0.5)?mix(0.4,1.0,1.0-smoothstep(0.72,0.98,abs(v))):smoothstep(0.0,0.14,u);
+  vA=smoothstep(0.0,0.3,p)*edge*(1.0-0.35*uScatter);
+  if(isP)vA=0.4*smoothstep(0.0,0.15,age)*(1.0-smoothstep(0.5,1.0,age))*smoothstep(0.9,1.0,uAssemble)*(1.0-clamp(uScatter*3.0,0.0,1.0));
+  if(kind>4.5)vA=uHero*(1.0-smoothstep(0.15,0.85,uHeroS));
+  else vA*=uFade;
+  vF=(isP||kind>4.5)?0.0:step(0.97,ea)*((kind>3.5&&kind<4.5)?2.0:1.0);   // 2 = the disc: its glyph boxes write solid depth
+  gl_Position=uVP*vec4(Wp,1.0);
+}`;
+const FS=`#version 300 es
+precision mediump float;
+uniform sampler2D uTex;uniform float uGain;uniform float uPre;uniform float uFill;
+in vec2 vUv;in vec3 vCol;in float vA;in float vF;out vec4 o;
+void main(){
+  if(uPre>0.5){if(vF<0.5||vA<0.3)discard;if(vF<1.5&&textureLod(uTex,vUv,2.2).a<0.08)discard;o=vec4(0.0);return;}
+  float a=texture(uTex,vUv).a;if(a<0.004||vA<0.001)discard;o=vec4(vCol*uGain,a*vA);}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(x));return x}
+function mkProg(vs,fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const c={};return{p,u:n=>c[n]||(c[n]=gl.getUniformLocation(p,n))}}
+const PW=mkProg(VS,FS);const pr=PW.p;
+gl.useProgram(pr);
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+function attr(name,data,size,div){const l=gl.getAttribLocation(pr,name);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(l,div)}
+attr('aQ',new Float32Array([-.5,-.5,.5,-.5,-.5,.5,.5,.5]),2,0);
+attr('aA',A,4,1);attr('aB',B,4,1);attr('aC',C,4,1);attr('aD',D,4,1);attr('aBase',BASE,3,1);attr('aS',S,4,1);
+gl.vertexAttrib4f(gl.getAttribLocation(pr,'aE'),0,0,0,0);
+const vaoP=gl.createVertexArray();gl.bindVertexArray(vaoP);
+attr('aQ',new Float32Array([-.5,-.5,.5,-.5,-.5,.5,.5,.5]),2,0);
+attr('aA',PA,4,1);attr('aB',PB,4,1);attr('aC',PC,4,1);attr('aD',PD,4,1);attr('aBase',PBASE,3,1);attr('aS',PS,4,1);attr('aE',PE,4,1);
+gl.bindVertexArray(vao);
+const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ac);
+gl.generateMipmap(gl.TEXTURE_2D);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+const an=gl.getExtension('EXT_texture_filter_anisotropic');
+if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+gl.uniform1i(PW.u('uTex'),0);gl.uniform1f(PW.u('uGain'),1.0);
+const vaoH=gl.createVertexArray();gl.bindVertexArray(vaoH);   // the hero line lives in its own one-instance VAO
+attr('aQ',new Float32Array([-.5,-.5,.5,-.5,-.5,.5,.5,.5]),2,0);
+attr('aA',HA,4,1);attr('aB',HB,4,1);attr('aC',HCc,4,1);attr('aD',HD,4,1);attr('aBase',HBASE,3,1);attr('aS',HS,4,1);
+gl.bindVertexArray(vao);
+
+/* ---------- bloom / glow post-process ---------- */
+const FQ=`#version 300 es
+out vec2 vT;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vT=p;gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
+const PDOWN=mkProg(FQ,`#version 300 es
+precision highp float;
+uniform sampler2D uS;uniform vec2 uT;uniform float uTh;in vec2 vT;out vec4 o;
+void main(){
+  vec4 c=(texture(uS,vT+uT*vec2(-.5,-.5))+texture(uS,vT+uT*vec2(.5,-.5))+texture(uS,vT+uT*vec2(-.5,.5))+texture(uS,vT+uT*vec2(.5,.5)))*0.25;
+  if(uTh>0.0){float br=max(max(c.r,c.g),c.b);c.rgb*=max(br-uTh,0.0)/(br+1e-4);}
+  o=vec4(c.rgb,1.0);}`);
+const PBLUR=mkProg(FQ,`#version 300 es
+precision highp float;
+uniform sampler2D uS;uniform vec2 uD;in vec2 vT;out vec4 o;
+void main(){
+  float w[5]=float[](0.2270270,0.1945946,0.1216216,0.0540541,0.0162162);
+  vec3 c=texture(uS,vT).rgb*w[0];
+  for(int i=1;i<5;i++){c+=texture(uS,vT+uD*float(i)).rgb*w[i];c+=texture(uS,vT-uD*float(i)).rgb*w[i];}
+  o=vec4(c,1.0);}`);
+const PCOMP=mkProg(FQ,`#version 300 es
+precision highp float;
+uniform sampler2D uScene;uniform sampler2D uB0;uniform sampler2D uB1;uniform sampler2D uB2;uniform sampler2D uB3;uniform float uStr;uniform float uFlash;
+in vec2 vT;out vec4 o;
+void main(){
+  vec3 c=texture(uScene,vT).rgb;
+  vec3 b=texture(uB0,vT).rgb*0.5+texture(uB1,vT).rgb*0.7+texture(uB2,vT).rgb*0.95+texture(uB3,vT).rgb*1.2;
+  b*=vec3(1.15,0.95,0.7);
+  c+=b*uStr+vec3(1.25,0.8,0.3)*uFlash*1.7;
+  c=1.0-exp(-c*1.25);
+  vec2 q=vT-0.5;c*=1.0-0.9*dot(q,q);
+  c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
+  o=vec4(c,1.0);}`);
+const PORB=mkProg(`#version 300 es
+uniform mat4 uVP;uniform vec3 uC;uniform vec3 uRt;uniform vec3 uUp;uniform float uS;out vec2 vQ;
+void main(){vec2 q=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1))-0.5;vQ=q*2.0;gl_Position=uVP*vec4(uC+(uRt*q.x+uUp*q.y)*uS,1.0);}`,
+`#version 300 es
+precision mediump float;uniform float uI;in vec2 vQ;out vec4 o;
+void main(){float r2=dot(vQ,vQ);float g=(exp(-r2*5.0)*0.9+0.4*exp(-r2*1.6))*(1.0-smoothstep(0.5,1.0,r2));o=vec4(vec3(1.3,0.7,0.18)*g*uI,1.0);}`);
+const vaoE=gl.createVertexArray();
+let fmt={i:gl.RGBA8,t:gl.UNSIGNED_BYTE};
+if(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'))fmt={i:gl.RGBA16F,t:gl.HALF_FLOAT};
+function mkT(w,h,f,depth){
+  const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);
+  gl.texImage2D(gl.TEXTURE_2D,0,f.i,w,h,0,gl.RGBA,f.t,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);
+  let rb=null;
+  if(depth){rb=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb)}
+  return{tex:tx,fbo:fb,rb,w,h,ok:gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE};
+}
+let FX=null;
+function freeFX(){if(!FX)return;[FX.scene,...FX.d,...FX.b].forEach(t=>{gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fbo);if(t.rb)gl.deleteRenderbuffer(t.rb)})}
+function buildFX(){
+  freeFX();
+  const w=cv.width,h=cv.height;
+  let s=mkT(w,h,fmt,true);
+  if(!s.ok){fmt={i:gl.RGBA8,t:gl.UNSIGNED_BYTE};s=mkT(w,h,fmt,true)}
+  const d=[],b=[];
+  for(let i=0;i<4;i++){const lw=Math.max(2,w>>(i+1)),lh=Math.max(2,h>>(i+1));d.push(mkT(lw,lh,fmt));b.push(mkT(lw,lh,fmt))}
+  FX={scene:s,d,b,w,h};
+}
+function pass(P,dst,src,set){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,dst?dst.fbo:null);
+  gl.viewport(0,0,dst?dst.w:cv.width,dst?dst.h:cv.height);
+  gl.useProgram(P.p);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src.tex);
+  gl.uniform1i(P.u('uS'),0);
+  set&&set(P);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+gl.disable(gl.DEPTH_TEST);
+gl.clearColor(0,0,0,1);
+
+/* ---------- camera ---------- */
+const cam={R:13.2,az:-.45,pol:1.5,tx:0,ty:-.1,tz:0};
+const cur={R:11.8,az:-.45,pol:1.5,tx:0,ty:-.1,tz:0};
+let assemble=0,bloom=0;
+/* Camera flight: slow push-in on the blooming flower -> spiral down the stem -> swing under the base and enter it ->
+   rise up the inside of the stem as a tunnel -> blue glow -> settle on the hero line. */
+const T_ENTER=20,T_TUN=24,T_EXIT=32.5,T_LAND=35,T_HOLD=38.5,T_BACK=42,LOOP=44.6;
+const lerp=(a,b,s)=>a+(b-a)*s,lerp3=(a,b,s)=>[lerp(a[0],b[0],s),lerp(a[1],b[1],s),lerp(a[2],b[2],s)];
+const camPos=(R,az,pol,tx,ty,tz)=>{const sp=Math.sin(pol);return[tx+R*sp*Math.sin(az),ty+R*Math.cos(pol),tz+R*sp*Math.cos(az)]};
+const stemX=y=>{const s=clamp(-y/4.2,0,1);return .5*s*Math.sin(PI*s)};      // the stem's centre line
+const P0={R:3.0,az:.7,pol:1.2,ty:.35};                                         // end of the push-in
+const SP0=camPos(P0.R,P0.az,P0.pol,0,P0.ty,0),Y0=SP0[1],RHO0=Math.hypot(SP0[0],SP0[2]);
+const Y1=-3.6,RHO1=.6,TH1=P0.az+3*PI;                                          // end of the spiral
+const START_POS=camPos(6.0,-.5,1.35,0,P0.ty,0),START_T=[0,P0.ty,0];
+const Y_EXIT=.15,Y_BOT=-4.75;
+const PH0=TH1+PI;                                                              // the tunnel's twist starts here
+const tunTarget=(y,phi)=>[stemX(y+1.2)+.12*Math.sin(phi),y+1.2,.12*Math.cos(phi)]; // look up the tube, slightly off-axis so the view can twist
+const phiAt=t=>PH0+2*PI*1.2*clamp((t-T_TUN)/(T_EXIT-T_TUN),0,1);
+const HERO_POS=camFrame(FINAL.R,FINAL.az,FINAL.pol,FINAL.tx,FINAL.ty,FINAL.tz).e,HERO_T=[FINAL.tx,FINAL.ty,FINAL.tz];
+const HOLD_POS=lerp3(HERO_POS,HERO_T,.1);
+const sub3=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],len3=a=>Math.hypot(a[0],a[1],a[2]),nrm3=a=>{const l=len3(a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+function slerp3(a,b,s){                                                         // turn the view direction along a great circle: it can never pass through the camera
+  const d=clamp(a[0]*b[0]+a[1]*b[1]+a[2]*b[2],-1,1),w=Math.acos(d);
+  if(w<1e-4)return a;
+  const k0=Math.sin((1-s)*w)/Math.sin(w),k1=Math.sin(s*w)/Math.sin(w);
+  return[a[0]*k0+b[0]*k1,a[1]*k0+b[1]*k1,a[2]*k0+b[2]*k1];
+}
+// where the spiral ends and the tunnel begins, as view directions
+const SP_END_P=[stemX(Y1)+RHO1*Math.sin(TH1),Y1,RHO1*Math.cos(TH1)],SP_END_Q=[stemX(Y1-.75),Y1-.75,0];
+const D0raw=sub3(SP_END_Q,SP_END_P),D0=nrm3(D0raw),L0=len3(D0raw);
+const D1raw=sub3(tunTarget(Y_BOT,PH0),[stemX(Y_BOT),Y_BOT,0]),D1=nrm3(D1raw),L1=len3(D1raw);
+/* Loop: push-in on the bloom -> spiral down the stem -> turn under the base and enter it -> tunnel up to the golden glow
+   -> flash out above the flower, face-on -> camera pulls back, the glyphs scatter and fade -> and it all starts again.
+   Every hand-over is continuous in position, speed and view direction, so there are no jerks. */
+function pathAt(t){
+  let p,q;
+  if(t<11){
+    const s=smooth(t/11);
+    const R=Math.exp(lerp(Math.log(6.0),Math.log(P0.R),s)),az=lerp(-.5,P0.az,s),pol=lerp(1.35,P0.pol,s);
+    q=[0,P0.ty,0];p=camPos(R,az,pol,0,P0.ty,0);
+  }else if(t<T_ENTER){
+    const s=(t-11)/(T_ENTER-11),e=smooth(s);
+    const y=lerp(Y0,Y1,e),rho=lerp(RHO0,RHO1,e),th=P0.az+3*PI*e;
+    p=[stemX(y)+rho*Math.sin(th),y,rho*Math.cos(th)];
+    q=lerp3([0,P0.ty,0],[stemX(y-.75),y-.75,0],smooth(clamp(s*4,0,1)));          // the look-at point glides over, it does not jump
+  }else if(t<T_TUN){                                                             // swing under the base while the view tilts from down to up
+    const s=smooth((t-T_ENTER)/(T_TUN-T_ENTER));
+    const y=lerp(Y1,Y_BOT,s),rho=lerp(RHO1,0,s);
+    p=[stemX(y)+rho*Math.sin(TH1),y,rho*Math.cos(TH1)];
+    const d=nrm3(slerp3(D0,D1,s)),L=lerp(L0,L1,s);
+    q=[p[0]+d[0]*L,p[1]+d[1]*L,p[2]+d[2]*L];
+  }else if(t<T_EXIT){
+    const s=smooth((t-T_TUN)/(T_EXIT-T_TUN));
+    const y=lerp(Y_BOT,Y_EXIT,s);
+    p=[stemX(y),y,0];q=tunTarget(y,phiAt(t));
+  }else if(t<T_LAND){                         // out of the stem, hidden by the flash, up above the bloom
+    const s=smooth((t-T_EXIT)/(T_LAND-T_EXIT));
+    p=lerp3([stemX(Y_EXIT),Y_EXIT,0],HERO_POS,s);q=lerp3(tunTarget(Y_EXIT,phiAt(T_EXIT)),HERO_T,s);
+  }else if(t<T_HOLD){                         // rest face-on to the flower, a slow push toward it
+    p=lerp3(HERO_POS,HOLD_POS,smooth((t-T_LAND)/(T_HOLD-T_LAND)));p[0]+=Math.sin((t-T_LAND)*0.72)*0.34;p[2]+=Math.cos((t-T_LAND)*0.72)*0.26;q=HERO_T;
+  }else{                                      // pull back to the wide opening shot
+    const s=smooth(clamp((t-T_HOLD)/(T_BACK-T_HOLD),0,1));
+    p=lerp3(HOLD_POS,START_POS,s);q=lerp3(HERO_T,START_T,s);
+  }
+  return{p,q};
+}
+const orbAt=t=>t<T_TUN?0:t<T_EXIT?smooth((t-T_TUN)/(T_EXIT-T_TUN)):lerp(1,.12,smooth((t-T_EXIT)/3.4));
+let pathAz=P0.az,orb=0,heroA=0,heroS=0,flashA=0,fadeA=1,loopScat=0;
+function cinematic(t){
+  assemble=clamp(t/4.5,0,1);
+  {const b=clamp((t-2.5)/9.5,0,1);bloom=.55*b+.45*smooth(b)}
+  const {p,q}=pathAt(t);
+  const o=[p[0]-q[0],p[1]-q[1],p[2]-q[2]],R=Math.hypot(...o);
+  let az=Math.atan2(o[0],o[2]);az+=2*PI*Math.round((pathAz-az)/(2*PI));pathAz=az;
+  cam.R=R;cam.az=az;cam.pol=Math.acos(clamp(o[1]/R,-1,1));cam.tx=q[0];cam.ty=q[1];cam.tz=q[2];
+  fadeA=t>43.3?1-smooth((t-43.3)/(LOOP-43.3)):1;
+  loopScat=t>T_BACK?1:0;
+  orb=orbAt(t)*fadeA;
+  heroA=smooth((t-18.0)/2.8);heroS=0;       // reveal the dedication once the tiger lily is fully open
+  const F0=T_EXIT-.6;                         // the flash that hides the way out of the stem
+  flashA=t<F0?0:t<F0+1?smooth(t-F0):t<F0+2.4?1:t<F0+4?1-smooth((t-F0-2.4)/1.6):0;
+}
+let manual=false,t0=performance.now(),forceT=null,scat=0,scatT=0,timeNow=0,userScat=0,snapCam=false;
+const mul=(a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o};
+function camFrame(R,az,pol,tx,ty,tz){
+  const sp=Math.sin(pol);
+  const e=[tx+R*sp*Math.sin(az),ty+R*Math.cos(pol),tz+R*sp*Math.cos(az)];
+  let z=[e[0]-tx,e[1]-ty,e[2]-tz];const zl=Math.hypot(...z);z=z.map(v=>v/zl);
+  let x=[z[2],0,-z[0]];const xl=Math.hypot(...x);x=x.map(v=>v/xl);
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return{e,x,y,z};
+}
+function view(){
+  const {e,x,y,z}=camFrame(cur.R,cur.az,cur.pol,cur.tx,cur.ty,cur.tz);
+  const d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const V=new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-d(x,e),-d(y,e),-d(z,e),1]);
+  return{V,e,x,y};
+}
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+}
+function draw(){
+  resize();
+  if(!FX||FX.w!==cv.width||FX.h!==cv.height)buildFX();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,FX.scene.fbo);
+  gl.viewport(0,0,FX.w,FX.h);
+  gl.clearColor(0,0,0,1);gl.depthMask(true);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(PW.p);
+  const asp=cv.width/cv.height,f=1/Math.tan(0.5*(asp<1?62:48)*PI/180),n=Math.max(.01,cur.R*.012),fa=80;
+  const P=new Float32Array(16);
+  P[0]=asp<1?f:f/asp;P[5]=asp<1?f*asp:f;P[10]=(fa+n)/(n-fa);P[11]=-1;P[14]=2*fa*n/(n-fa);
+  const {V,e,x:vx,y:vy}=view();
+  const VP=mul(P,V);
+  gl.uniformMatrix4fv(PW.u('uVP'),false,VP);gl.uniform1f(PW.u('uOrb'),orb);gl.uniform1f(PW.u('uHero'),heroA);gl.uniform1f(PW.u('uFade'),fadeA);gl.uniform1f(PW.u('uHeroS'),heroS);
+  gl.uniform3f(PW.u('uCam'),e[0],e[1],e[2]);
+  gl.uniform1f(PW.u('uBloom'),bloom);gl.uniform1f(PW.u('uAssemble'),assemble);
+  gl.uniform1f(PW.u('uScatter'),scat);gl.uniform1f(PW.u('uTime'),timeNow);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.bindVertexArray(vao);
+  gl.enable(gl.DEPTH_TEST);
+  // 1) an invisible depth shell shaped like the words: hides the far side of the flower, gives it volume
+  const fill=clamp(1-scat*6,0,1);
+  if(fill>0.01){
+    gl.disable(gl.BLEND);gl.depthFunc(gl.LESS);gl.colorMask(false,false,false,false);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,2);
+    gl.uniform1f(PW.u('uPre'),1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,N);
+    gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+  }
+  // 2) the words themselves, glowing on top
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+  gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
+  gl.uniform1f(PW.u('uPre'),0);gl.uniform1f(PW.u('uGain'),1.7);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,N);
+  gl.bindVertexArray(vaoP);                       // emitted words, drawn translucent on top
+  if(bloom>0.04||manual)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,M);   // no emitters until the bud starts opening
+  if(orb>0.003){                                   // the blue glow at the end of the tunnel
+    gl.useProgram(PORB.p);gl.bindVertexArray(vaoE);gl.blendFunc(gl.ONE,gl.ONE);
+    gl.uniformMatrix4fv(PORB.u('uVP'),false,VP);gl.uniform3f(PORB.u('uC'),NRM[0]*.1,.06+NRM[1]*.1,NRM[2]*.1);
+    gl.uniform3f(PORB.u('uRt'),vx[0],vx[1],vx[2]);gl.uniform3f(PORB.u('uUp'),vy[0],vy[1],vy[2]);
+    gl.uniform1f(PORB.u('uS'),1.5);gl.uniform1f(PORB.u('uI'),orb);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  if(heroA>0.003){                                  // the hero line, always on top
+    gl.disable(gl.DEPTH_TEST);gl.useProgram(PW.p);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+    gl.bindVertexArray(vaoH);gl.uniform1f(PW.u('uPre'),0);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,HT);
+  }
+  gl.bindVertexArray(vao);
+  gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
+  // 3) glow: bright-pass, then blur three scales
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(vaoE);
+  let src=FX.scene;
+  for(let i=0;i<4;i++){
+    const d=FX.d[i],b=FX.b[i];
+    pass(PDOWN,d,src,P=>{gl.uniform2f(P.u('uT'),1/src.w,1/src.h);gl.uniform1f(P.u('uTh'),i===0?0.26:0)});
+    pass(PBLUR,b,d,P=>gl.uniform2f(P.u('uD'),2.2/d.w,0));
+    pass(PBLUR,d,b,P=>gl.uniform2f(P.u('uD'),0,2.2/d.h));
+    src=d;
+  }
+  // 4) composite: scene + glow, tone-mapped
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.useProgram(PCOMP.p);
+  [FX.scene,FX.d[0],FX.d[1],FX.d[2],FX.d[3]].forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t.tex)});
+  gl.uniform1i(PCOMP.u('uScene'),0);gl.uniform1i(PCOMP.u('uB0'),1);gl.uniform1i(PCOMP.u('uB1'),2);gl.uniform1i(PCOMP.u('uB2'),3);gl.uniform1i(PCOMP.u('uB3'),4);
+  gl.uniform1f(PCOMP.u('uStr'),0.9);gl.uniform1f(PCOMP.u('uFlash'),flashA);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.activeTexture(gl.TEXTURE0);
+}
+/* ---------- HUD ---------- */
+const chips=[...document.querySelectorAll('#chips span')];
+let lastT=0,azVel=0,lastMT=0,bloomT=0,bloomV=0,scatV=0,drift=0;
+const cs={lR:Math.log(8.6),az:-.45,pol:1.5,tx:0,ty:-.7,tz:0},cvl={lR:0,az:0,pol:0,tx:0,ty:0,tz:0};
+function spring(x,v,tg,K,D,dt){const n=Math.max(1,Math.ceil(dt/0.004)),h=dt/n;for(let i=0;i<n;i++){v+=((tg-x)*K-v*D)*h;x+=v*h}return[x,v]}
+function springCam(dt,snap){
+  const tg={lR:Math.log(cam.R),az:cam.az,pol:clamp(cam.pol,.03,PI-.03),tx:cam.tx,ty:cam.ty,tz:cam.tz};
+  for(const k in cs){
+    if(snap){cs[k]=tg[k];cvl[k]=0;continue}
+    if(dt>0){const r=manual?spring(cs[k],cvl[k],tg[k],70,10.5,dt):spring(cs[k],cvl[k],tg[k],34,10,dt);cs[k]=r[0];cvl[k]=r[1]}
+  }
+  cur.R=Math.exp(cs.lR);cur.az=cs.az;cur.pol=clamp(cs.pol,.03,PI-.03);cur.tx=cs.tx;cur.ty=cs.ty;cur.tz=cs.tz;
+}
+function hud(t){
+  $('cnt').textContent=Math.floor(N*smooth(assemble)).toLocaleString('en-US');
+  if(!manual)$('bl').value=clamp(bloom,0,1);
+  const st=assemble<.55?'stem':bloom<.05?'bud':t<13&&!manual?'bloom':bloom<.98&&manual?'bloom':'quote';
+  chips.forEach(c=>c.classList.toggle('on',c.dataset.s===st));
+}
+function frame(now){
+  const forced=forceT!==null;
+  let t=forced?forceT:(now-t0)/1000;
+  const dt=forced?0:Math.max(0,Math.min(.05,(now-lastT)/1000||0));lastT=now;timeNow=now/1000;
+  if(!manual&&!forced&&t>=LOOP){          // the end of the loop: start over, unseen (everything has faded out)
+    t0=now;t=0;snapCam=true;pathAz=P0.az;scat=0;scatV=0;
+  }
+  if(!manual){
+    cinematic(Math.min(t,LOOP));bloomT=bloom;bloomV=0;
+    scatT=Math.max(loopScat,userScat);
+    if(forced)scat=scatT;
+  }else{
+    scatT=userScat;
+    if(!ptr.size&&Math.abs(azVel)>1e-4){cam.az+=azVel*dt;azVel*=Math.exp(-dt*2.2)}   // orbit keeps coasting after a flick
+    if(dt>0){const r=spring(bloom,bloomV,bloomT,60,9,dt);bloom=r[0];bloomV=r[1]}      // bouncy opening
+  }
+  if(dt>0){const r=spring(scat,scatV,scatT,16,4.2,dt);scat=Math.max(r[0],-.08);scatV=r[1]}
+  springCam(dt,forced||snapCam);snapCam=false;
+  hud(t);draw();
+  if(!forced)requestAnimationFrame(frame);
+}
+/* ---------- input ---------- */
+const ptr=new Map();let pinch=0;
+function takeover(){if(!manual){manual=true;bloomT=bloom;bloomV=0;fadeA=1;flashA=0;heroS=0;orb=Math.min(orb,.12);$('hint').style.opacity=.0}}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;azVel=0;lastMT=e.timeStamp});
+cv.addEventListener('pointermove',e=>{
+  if(!ptr.has(e.pointerId))return;
+  const p=ptr.get(e.pointerId);
+  if(ptr.size===1){
+    takeover();
+    const dx=(e.clientX-p[0])*.006;
+    cam.az-=dx;cam.pol=clamp(cam.pol-(e.clientY-p[1])*.006,.12,PI-.12);
+    azVel=clamp(-dx/(Math.max(6,e.timeStamp-lastMT)/1000),-5,5);lastMT=e.timeStamp;
+  }else if(ptr.size===2){
+    takeover();
+    ptr.set(e.pointerId,[e.clientX,e.clientY]);
+    const [a,b]=[...ptr.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(pinch)cam.R=clamp(cam.R*pinch/d,.12,16);
+    pinch=d;
+  }
+  ptr.set(e.pointerId,[e.clientX,e.clientY]);
+});
+const up=e=>{ptr.delete(e.pointerId);pinch=0};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();takeover();cam.R=clamp(cam.R*Math.exp(e.deltaY*.0015),.12,16)},{passive:false});
+$('bl').addEventListener('input',e=>{takeover();assemble=1;bloomT=+e.target.value});
+$('replay').addEventListener('click',()=>{manual=false;t0=performance.now();userScat=0;scatT=0;drift=0;azVel=0;pathAz=P0.az;snapCam=true;$('scat').textContent='Scatter';$('hint').style.opacity=1});
+$('scat').addEventListener('click',()=>{userScat=userScat?0:1;$('scat').textContent=userScat?'Gather':'Scatter'});
+window.__seek=t=>{forceT=t;manual=false;drift=0;frame(0)};
+window.__sc=v=>{userScat=v;scat=scatT=v;scatV=0;if(forceT===null)forceT=999;frame(0)};
+window.__cam=(R,az,pol,ty,b,tx=0,tz=0)=>{manual=true;assemble=1;bloom=bloomT=b;Object.assign(cam,{R,az,pol,ty,tx,tz});forceT=999;frame(0)};
+
+$('load').style.opacity=0;setTimeout(()=>$('load').style.display='none',800);
+requestAnimationFrame(frame);
+})().catch(e=>{console.error(e);const l=document.getElementById('load');if(l)l.textContent='Something went wrong: '+e.message});
+</script>
+</body>
+</html>
